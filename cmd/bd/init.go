@@ -1777,29 +1777,7 @@ Non-interactive mode (--non-interactive or BD_NON_INTERACTIVE=1):
 			AutoStart:              initServerMode && !externalServer && os.Getenv("BEADS_DOLT_AUTO_START") != "0",
 			ServerTLS:              initDoltServerTLSFromEnv(),
 		}
-		if serverHost != "" {
-			doltCfg.ServerHost = serverHost
-		}
-		if serverPort != 0 {
-			// `bd init --server-port` IS a caller assertion — and it must
-			// replace the source resolved above, not inherit it, or an
-			// explicitly flagged port would carry a port-file provenance.
-			doltCfg.ServerPort = serverPort
-			doltCfg.ServerPortSource = doltserver.PortSourceCallerExplicit
-			doltCfg.ServerPortSharedServer = false
-		}
-		if serverSocket != "" {
-			doltCfg.ServerSocket = serverSocket
-		}
-		if serverUser != "" {
-			doltCfg.ServerUser = serverUser
-		}
-		// The credentials file is keyed to the endpoint dialed, so look the
-		// password up once the final port is known, against initHost (the
-		// host init actually dials; doltCfg.ServerHost may be empty).
-		if doltCfg.ServerPassword == "" {
-			doltCfg.ServerPassword = initStorePassword(initHost, doltCfg.ServerPort)
-		}
+		applyInitServerOverrides(doltCfg, initHost, serverHost, serverPort, serverSocket, serverUser)
 
 		// Route through the gateway credential machinery: when a credential
 		// command is configured, its token becomes the connection username and
@@ -4394,15 +4372,43 @@ func initTimeCloneConfig(serverMode bool, serverHost string, serverPort int, ser
 	return cfg
 }
 
-// initStoreServerHost is the host the store bd init opens dials:
-// --server-host, or else the store's own default, BEADS_DOLT_SERVER_HOST and
-// then 127.0.0.1.
 // initStorePassword returns the Dolt password for host:port: BEADS_DOLT_PASSWORD
 // first, then the credentials-file entry under [host:port].
 func initStorePassword(host string, port int) string {
 	return configfile.ServerPasswordFor(host, port)
 }
 
+// applyInitServerOverrides applies the bd init --server-* flags to doltCfg and
+// then fills the password. The credentials file is keyed to the endpoint
+// dialed, so the lookup runs once the final port is known, against initHost
+// (the host init actually dials; doltCfg.ServerHost may be empty). A password
+// already set is kept.
+func applyInitServerOverrides(doltCfg *dolt.Config, initHost, serverHost string, serverPort int, serverSocket, serverUser string) {
+	if serverHost != "" {
+		doltCfg.ServerHost = serverHost
+	}
+	if serverPort != 0 {
+		// `bd init --server-port` IS a caller assertion — and it must
+		// replace the source resolved by the caller, not inherit it, or an
+		// explicitly flagged port would carry a port-file provenance.
+		doltCfg.ServerPort = serverPort
+		doltCfg.ServerPortSource = doltserver.PortSourceCallerExplicit
+		doltCfg.ServerPortSharedServer = false
+	}
+	if serverSocket != "" {
+		doltCfg.ServerSocket = serverSocket
+	}
+	if serverUser != "" {
+		doltCfg.ServerUser = serverUser
+	}
+	if doltCfg.ServerPassword == "" {
+		doltCfg.ServerPassword = initStorePassword(initHost, doltCfg.ServerPort)
+	}
+}
+
+// initStoreServerHost is the host the store bd init opens dials:
+// --server-host, or else the store's own default, BEADS_DOLT_SERVER_HOST and
+// then 127.0.0.1.
 func initStoreServerHost(serverHost string) string {
 	if serverHost != "" {
 		return serverHost
