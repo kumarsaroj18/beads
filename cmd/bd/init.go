@@ -597,7 +597,8 @@ With --stealth: configures per-repository git settings for invisible beads usage
 By default, beads uses an embedded Dolt engine (no external server needed).
 Pass --server to use an external dolt sql-server instead. In server mode,
 set connection details with --server-host, --server-port, and --server-user.
-Password should be set via BEADS_DOLT_PASSWORD environment variable.
+Password should be set via BEADS_DOLT_PASSWORD environment variable, or in the
+credentials file under the [host:port] entry for the server.
 
 Auto-export is optional. When enabled, bd exports issues to
 .beads/issues.jsonl after write commands (throttled to once per 60s). This is
@@ -1793,6 +1794,12 @@ Non-interactive mode (--non-interactive or BD_NON_INTERACTIVE=1):
 		if serverUser != "" {
 			doltCfg.ServerUser = serverUser
 		}
+		// The credentials file is keyed to the endpoint dialed, so look the
+		// password up once the final port is known, against initHost (the
+		// host init actually dials; doltCfg.ServerHost may be empty).
+		if doltCfg.ServerPassword == "" {
+			doltCfg.ServerPassword = initStorePassword(initHost, doltCfg.ServerPort)
+		}
 
 		// Route through the gateway credential machinery: when a credential
 		// command is configured, its token becomes the connection username and
@@ -1831,6 +1838,9 @@ Non-interactive mode (--non-interactive or BD_NON_INTERACTIVE=1):
 			}
 			if started {
 				doltCfg.ServerPort, doltCfg.ServerPortSource, doltCfg.ServerPortSharedServer, doltCfg.ServerPortResolved = initStoreServerPort(beadsDir, initHost)
+				if doltCfg.ServerPassword == "" {
+					doltCfg.ServerPassword = initStorePassword(initHost, doltCfg.ServerPort)
+				}
 			} else {
 				doltCfg.AutoStart = false
 			}
@@ -4387,6 +4397,12 @@ func initTimeCloneConfig(serverMode bool, serverHost string, serverPort int, ser
 // initStoreServerHost is the host the store bd init opens dials:
 // --server-host, or else the store's own default, BEADS_DOLT_SERVER_HOST and
 // then 127.0.0.1.
+// initStorePassword returns the Dolt password for host:port: BEADS_DOLT_PASSWORD
+// first, then the credentials-file entry under [host:port].
+func initStorePassword(host string, port int) string {
+	return configfile.ServerPasswordFor(host, port)
+}
+
 func initStoreServerHost(serverHost string) string {
 	if serverHost != "" {
 		return serverHost
